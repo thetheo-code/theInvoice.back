@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\IndexKontaktRequest;
+use App\Http\Resources\KontaktResource;
+use App\Models\Kontakt;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+
+class KontaktController extends Controller
+{
+    /**
+     * List the contacts of the user's company, optionally searched and filtered by type.
+     */
+    public function index(IndexKontaktRequest $request): AnonymousResourceCollection
+    {
+        $kontakte = Kontakt::where('company_id', $request->user()->company_id)
+            ->when($request->validated('typ'), fn (Builder $query, string $typ) => $query->whereIn('typ', [$typ, 'beides']))
+            ->when($request->validated('suche'), fn (Builder $query, string $suche) => $query->whereAny(
+                ['kontaktnummer', 'firmenname', 'ansprechpartner', 'ort', 'email'], 'like', "%{$suche}%"
+            ))
+            ->orderBy('kontaktnummer')
+            ->paginate(8)
+            ->withQueryString();
+
+        return KontaktResource::collection($kontakte);
+    }
+}

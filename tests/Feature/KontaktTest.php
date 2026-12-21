@@ -1,0 +1,62 @@
+<?php
+
+use App\Models\Company;
+use App\Models\Kontakt;
+use App\Models\User;
+use Laravel\Sanctum\Sanctum;
+
+it('lists only the contacts of the own company', function () {
+    $company = Company::factory()->create();
+    $own = Kontakt::factory()->for($company)->create();
+    Kontakt::factory()->create();
+    Kontakt::factory()->for($company)->create()->delete();
+    Sanctum::actingAs(User::factory()->create(['company_id' => $company->id]));
+
+    $this->getJson(route('kontakte.index'))
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $own->id);
+});
+
+it('lists nothing for a user without a company', function () {
+    Kontakt::factory()->create();
+    Sanctum::actingAs(User::factory()->create());
+
+    $this->getJson(route('kontakte.index'))->assertOk()->assertJsonCount(0, 'data');
+});
+
+it('paginates the contacts', function () {
+    $company = Company::factory()->create();
+    Kontakt::factory()->count(9)->for($company)->create();
+    Sanctum::actingAs(User::factory()->create(['company_id' => $company->id]));
+
+    $this->getJson(route('kontakte.index', ['page' => 2]))
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('meta.total', 9)
+        ->assertJsonPath('meta.last_page', 2);
+});
+
+it('searches and filters within the own company', function () {
+    $company = Company::factory()->create();
+    $kunde = Kontakt::factory()->for($company)->create(['firmenname' => 'Nordlicht', 'typ' => 'kunde']);
+    $beides = Kontakt::factory()->for($company)->create(['firmenname' => 'Nordwind', 'typ' => 'beides']);
+    Kontakt::factory()->for($company)->create(['firmenname' => 'Nordpol', 'typ' => 'lieferant']);
+    Kontakt::factory()->for($company)->create(['firmenname' => 'Südhang', 'typ' => 'kunde']);
+    Kontakt::factory()->create(['firmenname' => 'Nordfremd', 'typ' => 'kunde']);
+    Sanctum::actingAs(User::factory()->create(['company_id' => $company->id]));
+
+    $this->getJson(route('kontakte.index', ['suche' => 'nord', 'typ' => 'kunde']))
+        ->assertOk()
+        ->assertJsonPath('data.*.id', [$kunde->id, $beides->id]);
+});
+
+it('rejects an unknown type', function () {
+    Sanctum::actingAs(User::factory()->create());
+
+    $this->getJson(route('kontakte.index', ['typ' => 'x']))->assertJsonValidationErrors('typ');
+});
+
+it('requires authentication', function () {
+    $this->getJson(route('kontakte.index'))->assertUnauthorized();
+});
