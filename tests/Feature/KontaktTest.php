@@ -60,3 +60,25 @@ it('rejects an unknown type', function () {
 it('requires authentication', function () {
     $this->getJson(route('kontakte.index'))->assertUnauthorized();
 });
+
+it('creates a contact in the own company', function () {
+    $company = Company::factory()->create();
+    Sanctum::actingAs(User::factory()->create(['company_id' => $company->id]));
+
+    $this->postJson(route('kontakte.store'), [
+        'typ' => 'kunde', 'kontaktnummer' => 'K-1', 'firmenname' => 'Acme',
+        'strasse' => 'Weg 1', 'plz' => '12345', 'ort' => 'Berlin', 'land' => 'DE', 'company_id' => 999,
+    ])->assertCreated()->assertJsonPath('data.kontaktnummer', 'K-1');
+
+    expect(Kontakt::where('company_id', $company->id)->count())->toBe(1);
+});
+
+it('rejects a contact without name or with a duplicate number', function () {
+    $company = Company::factory()->create();
+    Kontakt::factory()->for($company)->create(['kontaktnummer' => 'K-1']);
+    Sanctum::actingAs(User::factory()->create(['company_id' => $company->id]));
+
+    $this->postJson(route('kontakte.store'), [
+        'typ' => 'kunde', 'kontaktnummer' => 'K-1', 'strasse' => 'Weg 1', 'plz' => '1', 'ort' => 'B', 'land' => 'DE',
+    ])->assertJsonValidationErrors(['kontaktnummer', 'firmenname', 'ansprechpartner']);
+});

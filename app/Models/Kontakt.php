@@ -15,6 +15,8 @@ class Kontakt extends Model
 
     protected $table = 'kontakte';
 
+    protected $guarded = ['id', 'company_id'];
+
     /**
      * @return BelongsTo<Company, $this>
      */

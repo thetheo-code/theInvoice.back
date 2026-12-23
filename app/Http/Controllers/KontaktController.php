@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\IndexKontaktRequest;
+use App\Http\Requests\StoreKontaktRequest;
 use App\Http\Resources\KontaktResource;
 use App\Models\Kontakt;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,5 +26,17 @@ class KontaktController extends Controller
             ->withQueryString();
 
         return KontaktResource::collection($kontakte);
+    }
+
+    /**
+     * Create a contact in the user's company.
+     */
+    public function store(StoreKontaktRequest $request): KontaktResource
+    {
+        $kontakt = new Kontakt($request->validated());
+        $kontakt->company_id = $request->user()->company_id;
+        $kontakt->save();
+
+        return new KontaktResource($kontakt);
     }
 }

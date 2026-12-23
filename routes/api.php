@@ -15,4 +15,5 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/user', fn (Request $request) => new UserResource($request->user()))->name('user');
     Route::post('/logout', LogoutController::class)->name('logout');
     Route::get('/kontakte', [KontaktController::class, 'index'])->name('kontakte.index');
+    Route::post('/kontakte', [KontaktController::class, 'store'])->name('kontakte.store');
 });
