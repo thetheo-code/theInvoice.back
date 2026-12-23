@@ -27,13 +27,13 @@ it('lists nothing for a user without a company', function () {
 
 it('paginates the contacts', function () {
     $company = Company::factory()->create();
-    Kontakt::factory()->count(9)->for($company)->create();
+    Kontakt::factory()->count(26)->for($company)->create();
     Sanctum::actingAs(User::factory()->create(['company_id' => $company->id]));
 
     $this->getJson(route('kontakte.index', ['page' => 2]))
         ->assertOk()
         ->assertJsonCount(1, 'data')
-        ->assertJsonPath('meta.total', 9)
+        ->assertJsonPath('meta.total', 26)
         ->assertJsonPath('meta.last_page', 2);
 });
 

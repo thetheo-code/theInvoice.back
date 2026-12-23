@@ -21,7 +21,7 @@ class KontaktController extends Controller
                 ['kontaktnummer', 'firmenname', 'ansprechpartner', 'ort', 'email'], 'like', "%{$suche}%"
             ))
             ->orderBy('kontaktnummer')
-            ->paginate(8)
+            ->paginate(25)
             ->withQueryString();
 
         return KontaktResource::collection($kontakte);
