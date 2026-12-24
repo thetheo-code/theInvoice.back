@@ -39,8 +39,8 @@ it('paginates the contacts', function () {
 
 it('searches and filters within the own company', function () {
     $company = Company::factory()->create();
-    $kunde = Kontakt::factory()->for($company)->create(['firmenname' => 'Nordlicht', 'typ' => 'kunde']);
-    $beides = Kontakt::factory()->for($company)->create(['firmenname' => 'Nordwind', 'typ' => 'beides']);
+    $kunde = Kontakt::factory()->for($company)->create(['firmenname' => 'Nordlicht', 'typ' => 'kunde', 'kontaktnummer' => '1']);
+    $beides = Kontakt::factory()->for($company)->create(['firmenname' => 'Nordwind', 'typ' => 'beides', 'kontaktnummer' => '2']);
     Kontakt::factory()->for($company)->create(['firmenname' => 'Nordpol', 'typ' => 'lieferant']);
     Kontakt::factory()->for($company)->create(['firmenname' => 'Südhang', 'typ' => 'kunde']);
     Kontakt::factory()->create(['firmenname' => 'Nordfremd', 'typ' => 'kunde']);
@@ -103,4 +103,46 @@ it('rejects a contact without name or with a duplicate number', function () {
     $this->postJson(route('kontakte.store'), [
         'typ' => 'kunde', 'kontaktnummer' => 'K-1', 'strasse' => 'Weg 1', 'plz' => '1', 'ort' => 'B', 'land' => 'DE',
     ])->assertJsonValidationErrors(['kontaktnummer', 'firmenname', 'ansprechpartner']);
+});
+
+it('suggests the company counter, skipping taken numbers', function () {
+    $company = Company::factory()->create(['naechste_kontaktnummer' => 5]);
+    Sanctum::actingAs(User::factory()->create(['company_id' => $company->id]));
+
+    $this->getJson(route('kontakte.naechste-nummer'))->assertOk()->assertJsonPath('kontaktnummer', '5');
+
+    Kontakt::factory()->for($company)->create(['kontaktnummer' => '5']);
+    Kontakt::factory()->for($company)->create(['kontaktnummer' => '6'])->delete();
+    Kontakt::factory()->create(['kontaktnummer' => '7']);
+
+    // 5 taken, 6 deleted but still taken, 7 belongs to another company
+    $this->getJson(route('kontakte.naechste-nummer'))->assertJsonPath('kontaktnummer', '7');
+});
+
+it('moves the counter past a saved number', function (string $nummer, int $zaehler) {
+    $company = Company::factory()->create(['naechste_kontaktnummer' => 5]);
+    Sanctum::actingAs(User::factory()->create(['company_id' => $company->id]));
+
+    $this->postJson(route('kontakte.store'), [
+        'typ' => 'kunde', 'kontaktnummer' => $nummer, 'firmenname' => 'Acme',
+        'strasse' => 'Weg 1', 'plz' => '12345', 'ort' => 'Berlin', 'land' => 'DE',
+    ])->assertCreated();
+
+    expect($company->fresh()->naechste_kontaktnummer)->toBe($zaehler);
+})->with([
+    'the suggested number' => ['5', 6],
+    'a higher number' => ['20', 21],
+    'a lower number' => ['3', 5],
+    'a number with letters' => ['A-9', 5],
+]);
+
+it('sorts contact numbers by value', function () {
+    $company = Company::factory()->create();
+    foreach (['10', '2', '1'] as $nummer) {
+        Kontakt::factory()->for($company)->create(['kontaktnummer' => $nummer]);
+    }
+    Sanctum::actingAs(User::factory()->create(['company_id' => $company->id]));
+
+    $this->getJson(route('kontakte.index', ['sortierung' => 'kontaktnummer', 'richtung' => 'desc']))
+        ->assertJsonPath('data.*.kontaktnummer', ['10', '2', '1']);
 });

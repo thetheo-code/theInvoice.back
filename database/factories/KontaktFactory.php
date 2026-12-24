@@ -18,7 +18,7 @@ class KontaktFactory extends Factory
     {
         return [
             'company_id' => Company::factory(),
-            'kontaktnummer' => fake()->unique()->numerify('K-####'),
+            'kontaktnummer' => (string) fake()->unique()->numberBetween(1, 99999),
             'firmenname' => fake()->company(),
             'strasse' => fake()->streetAddress(),
             'plz' => fake()->postcode(),
