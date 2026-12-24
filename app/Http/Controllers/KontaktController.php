@@ -12,16 +12,23 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 class KontaktController extends Controller
 {
     /**
-     * List the contacts of the user's company, optionally searched and filtered by type.
+     * List the contacts of the user's company, optionally searched, filtered by type and sorted.
      */
     public function index(IndexKontaktRequest $request): AnonymousResourceCollection
     {
+        $richtung = $request->validated('richtung', 'asc');
+
         $kontakte = Kontakt::where('company_id', $request->user()->company_id)
             ->when($request->validated('typ'), fn (Builder $query, string $typ) => $query->whereIn('typ', [$typ, 'beides']))
             ->when($request->validated('suche'), fn (Builder $query, string $suche) => $query->whereAny(
                 ['kontaktnummer', 'firmenname', 'ansprechpartner', 'ort', 'email'], 'like', "%{$suche}%"
             ))
-            ->orderBy('kontaktnummer')
+            ->when(
+                $request->validated('sortierung', 'kontaktnummer') === 'name',
+                fn (Builder $query) => $query->orderByRaw('COALESCE(firmenname, ansprechpartner) '.$richtung),
+                fn (Builder $query) => $query->orderBy($request->validated('sortierung', 'kontaktnummer'), $richtung),
+            )
+            ->orderBy('id') // tie-breaker keeps pages stable for infinite scroll
             ->paginate(25)
             ->withQueryString();
 

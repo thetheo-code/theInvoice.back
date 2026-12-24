@@ -16,6 +16,8 @@ class IndexKontaktRequest extends FormRequest
             'suche' => ['nullable', 'string', 'max:100'],
             'typ' => ['nullable', 'in:kunde,lieferant'],
             'page' => ['nullable', 'integer', 'min:1'],
+            'sortierung' => ['nullable', 'in:name,typ,ort,kontaktnummer'],
+            'richtung' => ['nullable', 'in:asc,desc'],
         ];
     }
 }

@@ -51,6 +51,28 @@ it('searches and filters within the own company', function () {
         ->assertJsonPath('data.*.id', [$kunde->id, $beides->id]);
 });
 
+it('sorts by the chosen column and direction', function () {
+    $company = Company::factory()->create();
+    $berlin = Kontakt::factory()->for($company)->create(['ort' => 'Berlin', 'kontaktnummer' => 'K-2', 'firmenname' => null, 'ansprechpartner' => 'Zora']);
+    $aachen = Kontakt::factory()->for($company)->create(['ort' => 'Aachen', 'kontaktnummer' => 'K-3', 'firmenname' => 'Mitte GmbH']);
+    $celle = Kontakt::factory()->for($company)->create(['ort' => 'Celle', 'kontaktnummer' => 'K-1', 'firmenname' => 'Alpha AG']);
+    Sanctum::actingAs(User::factory()->create(['company_id' => $company->id]));
+
+    $this->getJson(route('kontakte.index'))
+        ->assertJsonPath('data.*.id', [$celle->id, $berlin->id, $aachen->id]);
+    $this->getJson(route('kontakte.index', ['sortierung' => 'ort', 'richtung' => 'desc']))
+        ->assertJsonPath('data.*.id', [$celle->id, $berlin->id, $aachen->id]);
+    $this->getJson(route('kontakte.index', ['sortierung' => 'name']))
+        ->assertJsonPath('data.*.id', [$celle->id, $aachen->id, $berlin->id]);
+});
+
+it('rejects an unknown sort column', function () {
+    Sanctum::actingAs(User::factory()->create());
+
+    $this->getJson(route('kontakte.index', ['sortierung' => 'password', 'richtung' => 'seitwärts']))
+        ->assertJsonValidationErrors(['sortierung', 'richtung']);
+});
+
 it('rejects an unknown type', function () {
     Sanctum::actingAs(User::factory()->create());
 
