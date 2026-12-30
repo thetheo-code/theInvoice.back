@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<!--
+  Vorlage einer Firma setzen: php artisan rechnung:vorlage {company} {datei}
+  Platzhalter in doppelten geschweiften Klammern:
+    firma.    firmenname inhaber_name strasse plz ort land email telefon website steuernummer ustid bank_name iban bic zahlungsbedingungen
+    kunde.    kontaktnummer firmenname ansprechpartner strasse plz ort land email
+    rechnung. nummer datum leistung_von leistung_bis faellig netto steuersatz steuer brutto steuer_hinweis
+    zeilen    Liste mit: nr titel beschreibung menge einheit einzelpreis gesamt
+  Mit # davor beginnt eine Liste oder ein Block, der nur erscheint, wenn der Wert gesetzt ist, mit ^ einer für leere Werte, mit / endet er.
+  Schrift: figtree.woff2 liegt bereit. Links (a href) werden zu normalem Text, das verlangt die E-Rechnung. Bilder als data:-URI einbetten, Netzzugriffe und JavaScript sind gesperrt.
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Rechnung {{rechnung.nummer}}</title>
+<style>
+  @page { size: A4; margin: 20mm; @bottom-right { content: 'Seite ' counter(page) ' von ' counter(pages); font: 8pt sans-serif; color: #666; } }
+  body { margin: 0; font: 10pt/1.5 sans-serif; color: #111; }
+  header { display: flex; justify-content: space-between; margin-bottom: 14mm; }
+  h1 { font-size: 16pt; margin: 12mm 0 4mm; }
+  .rechts { text-align: right; }
+  .text { white-space: pre-line; overflow-wrap: anywhere; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 2mm; border-bottom: .3mm solid #ddd; text-align: left; vertical-align: top; }
+  th.rechts, td.rechts { text-align: right; white-space: nowrap; }
+  tr, .summe, footer { break-inside: avoid; }
+  .summe { width: 75mm; margin: 4mm 0 8mm auto; }
+  .summe td { border: 0; padding: 1mm 2mm; }
+  .summe tr:last-child { font-size: 12pt; font-weight: bold; }
+  footer { margin-top: 12mm; padding-top: 3mm; border-top: .3mm solid #ddd; font-size: 8pt; color: #555; }
+</style>
+</head>
+<body>
+<header>
+  <strong>{{firma.firmenname}}</strong>
+  <div class="rechts">{{firma.inhaber_name}}<br>{{firma.strasse}}<br>{{firma.plz}} {{firma.ort}}<br>{{firma.email}}</div>
+</header>
+<div>
+  {{#kunde.firmenname}}{{kunde.firmenname}}<br>{{/kunde.firmenname}}
+  {{#kunde.ansprechpartner}}{{kunde.ansprechpartner}}<br>{{/kunde.ansprechpartner}}
+  {{kunde.strasse}}<br>{{kunde.plz}} {{kunde.ort}}{{#kunde.land}}<br>{{kunde.land}}{{/kunde.land}}
+</div>
+<h1>Rechnung {{rechnung.nummer}}</h1>
+<p>
+  Rechnungsdatum: {{rechnung.datum}}<br>
+  Leistung: {{rechnung.leistung_von}}{{#rechnung.leistung_bis}} bis {{rechnung.leistung_bis}}{{/rechnung.leistung_bis}}<br>
+  Zahlbar bis: {{rechnung.faellig}}
+</p>
+<table>
+  <thead><tr><th>Leistung</th><th class="rechts">Menge</th><th class="rechts">Einzelpreis</th><th class="rechts">Gesamt</th></tr></thead>
+  <tbody>
+  {{#zeilen}}
+  <tr>
+    <td><strong>{{titel}}</strong>{{#beschreibung}}<div class="text">{{beschreibung}}</div>{{/beschreibung}}</td>
+    <td class="rechts">{{menge}} {{einheit}}</td><td class="rechts">{{einzelpreis}}</td><td class="rechts">{{gesamt}}</td>
+  </tr>
+  {{/zeilen}}
+  </tbody>
+</table>
+<table class="summe">
+  <tr><td>Netto</td><td class="rechts">{{rechnung.netto}}</td></tr>
+  <tr><td>Umsatzsteuer {{rechnung.steuersatz}} %</td><td class="rechts">{{rechnung.steuer}}</td></tr>
+  <tr><td>Gesamt</td><td class="rechts">{{rechnung.brutto}}</td></tr>
+</table>
+{{#rechnung.steuer_hinweis}}<p>{{rechnung.steuer_hinweis}}</p>{{/rechnung.steuer_hinweis}}
+{{#firma.zahlungsbedingungen}}<p class="text">{{firma.zahlungsbedingungen}}</p>{{/firma.zahlungsbedingungen}}
+<footer>
+  {{firma.bank_name}} · IBAN {{firma.iban}} · BIC {{firma.bic}}
+  {{#firma.steuernummer}} · Steuernummer {{firma.steuernummer}}{{/firma.steuernummer}}{{#firma.ustid}} · USt-IdNr. {{firma.ustid}}{{/firma.ustid}}
+</footer>
+</body>
+</html>

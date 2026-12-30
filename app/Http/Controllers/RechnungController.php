@@ -4,12 +4,17 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\IndexRechnungRequest;
 use App\Http\Requests\StoreAusgangsrechnungRequest;
+use App\Http\Resources\KontaktResource;
 use App\Models\Ausgangsrechnung;
 use App\Models\Company;
 use App\Models\Kontakt;
+use App\Models\Zeile;
+use App\Services\RechnungPdf;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 
 class RechnungController extends Controller
@@ -31,7 +36,7 @@ class RechnungController extends Controller
     }
 
     /**
-     * Create an outgoing invoice with its lines as a draft. The amounts are calculated here, never taken from the client.
+     * Create an outgoing invoice with its lines, as a draft unless it is issued right away. The amounts are calculated here, never taken from the client.
      */
     public function store(StoreAusgangsrechnungRequest $request): JsonResponse
     {
@@ -74,6 +79,62 @@ class RechnungController extends Controller
             'zahlungsziel_tage' => (int) $company->zahlungsziel_tage,
             'kleinunternehmer' => (bool) $company->kleinunternehmer,
         ]);
+    }
+
+    /**
+     * One invoice with contact and lines, for the overview page and the mail to the customer.
+     */
+    public function show(Request $request, int $id): JsonResponse
+    {
+        $rechnung = $this->rechnung($request, $id);
+
+        return response()->json(['data' => [
+            ...$rechnung->only(['id', 'rechnungsnummer', 'status', 'rechnungsdatum', 'leistungsdatum_von', 'leistungsdatum_bis', 'faelligkeitsdatum', 'steuer_hinweis', 'notizen']),
+            'netto_betrag' => (float) $rechnung->netto_betrag,
+            'steuersatz' => (float) $rechnung->steuersatz,
+            'steuer_betrag' => (float) $rechnung->steuer_betrag,
+            'brutto_betrag' => (float) $rechnung->brutto_betrag,
+            'inhaber_name' => $rechnung->company->inhaber_name,
+            'firmenname' => $rechnung->company->firmenname,
+            'kontakt' => new KontaktResource($rechnung->kontakt),
+            'zeilen' => $rechnung->zeilen->sortBy('id')->values()->map(fn (Zeile $zeile) => [
+                ...$zeile->only(['id', 'titel', 'beschreibung', 'typ']),
+                'menge' => (float) $zeile->menge,
+                'einzelpreis' => (float) $zeile->einzelpreis,
+                'gesamt' => $zeile->gesamt(),
+            ]),
+        ]]);
+    }
+
+    /**
+     * Drafts have no PDF yet, because it is final once created.
+     */
+    public function pdf(Request $request, int $id, RechnungPdf $pdf): Response
+    {
+        $rechnung = $this->rechnung($request, $id);
+        abort_if($rechnung->status === 'entwurf', 404);
+        abort_if($rechnung->pdf_pfad === null && ! $rechnung->company->hatSteuerkennung(), 409, 'Für die E-Rechnung fehlt die Steuernummer oder USt-IdNr. deiner Firma.');
+
+        return response($this->pdfInhalt($pdf, $rechnung), 200, ['Content-Type' => 'application/pdf']);
+    }
+
+    /**
+     * An invoice of the user's company.
+     */
+    private function rechnung(Request $request, int $id): Ausgangsrechnung
+    {
+        return Ausgangsrechnung::where('company_id', $request->user()->company_id)
+            ->findOrFail($id);
+    }
+
+    private function pdfInhalt(RechnungPdf $pdf, Ausgangsrechnung $rechnung): string
+    {
+        try {
+            return $pdf->holen($rechnung);
+        } catch (HttpClientException $e) {
+            report($e);
+            abort(503, 'Das PDF konnte nicht erstellt werden.');
+        }
     }
 
     private function liste(IndexRechnungRequest $request, string $tabelle, string $nummer, string $datum, string $betrag, string $status): JsonResponse

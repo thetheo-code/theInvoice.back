@@ -22,6 +22,7 @@ class CompanyFactory extends Factory
             'plz' => fake()->postcode(),
             'ort' => fake()->city(),
             'email' => fake()->safeEmail(),
+            'steuernummer' => '12/345/67890',
             'bank_name' => fake()->company(),
             'iban' => fake()->iban('DE'),
             'bic' => fake()->swiftBicNumber(),

@@ -18,7 +18,7 @@ class KontaktResource extends JsonResource
     {
         return $this->only([
             'id', 'typ', 'kontaktnummer', 'firmenname', 'ansprechpartner',
-            'strasse', 'plz', 'ort', 'land', 'email', 'telefon', 'notizen',
+            'strasse', 'plz', 'ort', 'land', 'email', 'telefon', 'notizen', 'mail_text',
         ]);
     }
 }

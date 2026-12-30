@@ -146,3 +146,17 @@ it('sorts contact numbers by value', function () {
     $this->getJson(route('kontakte.index', ['sortierung' => 'kontaktnummer', 'richtung' => 'desc']))
         ->assertJsonPath('data.*.kontaktnummer', ['10', '2', '1']);
 });
+
+it('saves the mail text of an own contact only', function () {
+    $kontakt = Kontakt::factory()->create();
+    $fremd = Kontakt::factory()->create();
+    Sanctum::actingAs(User::factory()->create(['company_id' => $kontakt->company_id]));
+
+    $this->putJson(route('kontakte.mail-text', $kontakt->id), ['mail_text' => "Hallo Max,\nRechnung {nummer}"])
+        ->assertOk()->assertJsonPath('data.mail_text', "Hallo Max,\nRechnung {nummer}");
+    $this->putJson(route('kontakte.mail-text', $kontakt->id), ['mail_text' => str_repeat('a', 2001)])->assertJsonValidationErrors('mail_text');
+    $this->putJson(route('kontakte.mail-text', $kontakt->id), ['mail_text' => ''])->assertOk()->assertJsonPath('data.mail_text', null);
+
+    $this->putJson(route('kontakte.mail-text', $fremd->id), ['mail_text' => 'x'])->assertNotFound();
+    expect($fremd->refresh()->mail_text)->toBeNull();
+});

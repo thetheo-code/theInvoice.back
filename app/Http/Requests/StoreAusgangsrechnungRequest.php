@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Company;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -31,6 +32,7 @@ class StoreAusgangsrechnungRequest extends FormRequest
             'faelligkeitsdatum' => ['required', 'date_format:Y-m-d', 'after_or_equal:rechnungsdatum'],
             'steuersatz' => ['required', 'integer', 'in:0,7,19'],
             'steuer_hinweis' => ['nullable', 'required_if:steuersatz,0', 'string', 'max:255'],
+            'status' => ['sometimes', 'in:entwurf,versendet'], // draft or issued
             'notizen' => ['nullable', 'string', 'max:5000'],
             'zeilen' => ['required', 'array', 'list', 'max:100'],
             'zeilen.*.titel' => ['required', 'string', 'max:255'],
@@ -54,6 +56,11 @@ class StoreAusgangsrechnungRequest extends FormRequest
                 $praefix = 'RE'.substr($this->input('rechnungsdatum'), 0, 4).'-';
                 if (! preg_match("/^{$praefix}(\d{3}|[1-9]\d{3,8})$/", $this->input('rechnungsnummer'))) {
                     $validator->errors()->add('rechnungsnummer', "Die Rechnungsnummer muss so aussehen: {$praefix}001.");
+                }
+            },
+            function (Validator $validator): void {
+                if ($this->input('status') === 'versendet' && ! Company::find($this->user()->company_id)?->hatSteuerkennung()) {
+                    $validator->errors()->add('status', 'Für eine E-Rechnung fehlt die Steuernummer oder USt-IdNr. deiner Firma. Als Entwurf speichern geht trotzdem.');
                 }
             },
             function (Validator $validator): void {

@@ -93,7 +93,7 @@ it('creates an invoice with lines, calculates the amounts and advances the numbe
     Sanctum::actingAs(User::factory()->create(['company_id' => $company->id]));
 
     // 1.5 * 33.33 = 49.995 -> 50.00; client amounts are ignored
-    $this->postJson(route('ausgangsrechnungen.store'), rechnungsdaten($kontakt, ['brutto_betrag' => 1, 'status' => 'bezahlt']))->assertCreated();
+    $this->postJson(route('ausgangsrechnungen.store'), rechnungsdaten($kontakt, ['brutto_betrag' => 1]))->assertCreated();
 
     $this->assertDatabaseHas('ausgangsrechnungen', [
         'company_id' => $company->id, 'kontakt_id' => $kontakt->id, 'rechnungsnummer' => 'RE2026-007',
@@ -138,6 +138,7 @@ it('rejects invalid invoices', function (array $abweichend, string $feld) {
 })->with([
     'number in another format' => [['rechnungsnummer' => 'RE-2026-007'], 'rechnungsnummer'],
     'number of another year' => [['rechnungsnummer' => 'RE2025-007'], 'rechnungsnummer'],
+    'status that cannot be set on creation' => [['status' => 'bezahlt'], 'status'],
     'taken number' => [['rechnungsnummer' => 'RE2026-001'], 'rechnungsnummer'],
     'due before invoice date' => [['faelligkeitsdatum' => '2026-11-30'], 'faelligkeitsdatum'],
     'service ends before it starts' => [['leistungsdatum_bis' => '2026-10-31'], 'leistungsdatum_bis'],
@@ -170,6 +171,23 @@ it('turns a supplier into a customer as well when an invoice is saved', function
     $this->postJson(route('ausgangsrechnungen.store'), rechnungsdaten($kunde, ['rechnungsnummer' => 'RE2026-008']))->assertCreated();
     expect($lieferant->refresh()->typ)->toBe('beides')
         ->and($kunde->refresh()->typ)->toBe('kunde');
+});
+
+it('issues an invoice right away', function () {
+    $company = Company::factory()->create();
+    Sanctum::actingAs(User::factory()->create(['company_id' => $company->id]));
+
+    $this->postJson(route('ausgangsrechnungen.store'), rechnungsdaten(Kontakt::factory()->for($company)->create(), ['status' => 'versendet']))->assertCreated();
+    $this->assertDatabaseHas('ausgangsrechnungen', ['rechnungsnummer' => 'RE2026-007', 'status' => 'versendet']);
+});
+
+it('needs a tax number to issue an invoice, but not for a draft', function () {
+    $company = Company::factory()->create(['steuernummer' => null]);
+    $kontakt = Kontakt::factory()->for($company)->create();
+    Sanctum::actingAs(User::factory()->create(['company_id' => $company->id]));
+
+    $this->postJson(route('ausgangsrechnungen.store'), rechnungsdaten($kontakt, ['status' => 'versendet']))->assertJsonValidationErrors('status');
+    $this->postJson(route('ausgangsrechnungen.store'), rechnungsdaten($kontakt))->assertCreated();
 });
 
 it('requires a login to create an invoice', function () {

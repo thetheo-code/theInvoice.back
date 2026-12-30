@@ -60,6 +60,17 @@ class KontaktController extends Controller
     }
 
     /**
+     * Save the standard text for invoice mails to this contact; empty goes back to the general text.
+     */
+    public function mailText(Request $request, int $id): KontaktResource
+    {
+        $kontakt = Kontakt::where('company_id', $request->user()->company_id)->findOrFail($id);
+        $kontakt->update($request->validate(['mail_text' => ['present', 'nullable', 'string', 'max:2000']]));
+
+        return new KontaktResource($kontakt);
+    }
+
+    /**
      * Suggest the next contact number: the company's counter, counted up while that number is taken.
      * Soft-deleted contacts count as taken, because the unique index still holds their numbers.
      */

@@ -1,0 +1,26 @@
+# Lokal entwickeln:  docker compose up -d gotenberg   (PHP läuft wie gewohnt über artisan)
+# Hosting:           docker compose up -d --build     (braucht eine .env mit APP_KEY und APP_URL)
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports: ['8000:8000']
+    env_file: .env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: 'false'
+      DB_CONNECTION: sqlite
+      DB_DATABASE: /app/storage/app/database.sqlite
+      GOTENBERG_URL: http://gotenberg:3000
+    volumes: ['storage:/app/storage'] # Datenbank und PDFs, dieses Volume sichern
+    depends_on: [gotenberg]
+
+  gotenberg:
+    image: gotenberg/gotenberg:8.40.0 # ältere Versionen erzeugen keine E-Rechnungen
+    restart: unless-stopped
+    # Vorlagen kommen von Firmen: kein JavaScript, keine Zugriffe ins Netz (Bilder als data:-URI einbetten)
+    command: [gotenberg, --chromium-disable-javascript=true, '--chromium-allow-list=^file:///tmp/.*']
+    ports: ['127.0.0.1:3001:3000'] # nur für die lokale Entwicklung
+
+volumes:
+  storage:
