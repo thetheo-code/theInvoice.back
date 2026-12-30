@@ -6,11 +6,11 @@ use App\Http\Requests\IndexRechnungRequest;
 use App\Http\Requests\StoreAusgangsrechnungRequest;
 use App\Models\Ausgangsrechnung;
 use App\Models\Company;
+use App\Models\Kontakt;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class RechnungController extends Controller
 {
@@ -47,34 +47,30 @@ class RechnungController extends Controller
             $rechnung->save();
             $rechnung->zeilen()->createMany($request->validated('zeilen'));
 
-            // counter moves past a number in the company's own scheme; the where makes this safe when two saves run at once
-            $company = Company::findOrFail($rechnung->company_id);
-            $nummer = Str::after($rechnung->rechnungsnummer, $company->rechnungsnummer_praefix);
-            if ($rechnung->rechnungsnummer === $company->rechnungsnummer_praefix.$nummer && ctype_digit($nummer) && strlen($nummer) < 10) {
-                Company::whereKey($company->id)
-                    ->where('naechste_rechnungsnummer', '<=', (int) $nummer)
-                    ->update(['naechste_rechnungsnummer' => (int) $nummer + 1]);
-            }
+            // a supplier who receives an invoice is a customer too
+            Kontakt::whereKey($rechnung->kontakt_id)->where('typ', 'lieferant')->update(['typ' => 'beides']);
         });
 
         return response()->json(['data' => ['id' => $rechnung->id]], 201);
     }
 
     /**
-     * Defaults for a new outgoing invoice: next free number, payment term and tax status of the company.
+     * Defaults for a new outgoing invoice: next number of the given year (RE2026-001, restarts every year), payment term and tax status of the company.
      */
     public function vorgaben(Request $request): JsonResponse
     {
+        $request->validate(['jahr' => ['nullable', 'integer', 'digits:4']]);
         $company = Company::find($request->user()->company_id);
         abort_if($company === null, 404);
 
-        $nummer = $company->naechste_rechnungsnummer;
-        while (Ausgangsrechnung::where('company_id', $company->id)->where('rechnungsnummer', $company->rechnungsnummer_praefix.$nummer)->exists()) {
-            $nummer++;
-        }
+        $praefix = 'RE'.($request->input('jahr') ?? now()->year).'-';
+        $letzte = Ausgangsrechnung::where('company_id', $company->id)
+            ->where('rechnungsnummer', 'like', $praefix.'%')
+            ->orderByRaw('LENGTH(rechnungsnummer) DESC, rechnungsnummer DESC') // text column: 1000 comes after 999
+            ->value('rechnungsnummer');
 
         return response()->json([
-            'rechnungsnummer' => $company->rechnungsnummer_praefix.$nummer,
+            'rechnungsnummer' => $praefix.sprintf('%03d', (int) substr((string) $letzte, strlen($praefix)) + 1),
             'zahlungsziel_tage' => (int) $company->zahlungsziel_tage,
             'kleinunternehmer' => (bool) $company->kleinunternehmer,
         ]);

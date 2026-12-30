@@ -19,7 +19,7 @@ class StoreAusgangsrechnungRequest extends FormRequest
         return [
             'kontakt_id' => [
                 'required', 'integer',
-                Rule::exists('kontakte', 'id')->where('company_id', $companyId)->whereIn('typ', ['kunde', 'beides'])->withoutTrashed(),
+                Rule::exists('kontakte', 'id')->where('company_id', $companyId)->withoutTrashed(),
             ],
             'rechnungsnummer' => [
                 'required', 'string', 'max:255',
@@ -47,6 +47,15 @@ class StoreAusgangsrechnungRequest extends FormRequest
     public function after(): array
     {
         return [
+            function (Validator $validator): void {
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+                $praefix = 'RE'.substr($this->input('rechnungsdatum'), 0, 4).'-';
+                if (! preg_match("/^{$praefix}(\d{3}|[1-9]\d{3,8})$/", $this->input('rechnungsnummer'))) {
+                    $validator->errors()->add('rechnungsnummer', "Die Rechnungsnummer muss so aussehen: {$praefix}001.");
+                }
+            },
             function (Validator $validator): void {
                 // the amount columns are decimal(10,2)
                 if ($validator->errors()->isEmpty() && array_sum($this->betraege()) > 9_999_999_999) {

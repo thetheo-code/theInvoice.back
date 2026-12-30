@@ -20,7 +20,7 @@ class AusgangsrechnungFactory extends Factory
         return [
             'company_id' => Company::factory(),
             'kontakt_id' => fn (array $attributes) => Kontakt::factory()->create(['company_id' => $attributes['company_id']])->id,
-            'rechnungsnummer' => 'RE-'.fake()->unique()->numberBetween(1, 99999),
+            'rechnungsnummer' => 'RE2026-'.fake()->unique()->numberBetween(1000, 99999),
             'rechnungsdatum' => '2026-12-01',
             'leistungsdatum_von' => '2026-12-01',
             'faelligkeitsdatum' => '2026-12-15',

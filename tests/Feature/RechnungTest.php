@@ -76,7 +76,7 @@ it('paginates, searches and filters the invoices', function () {
 function rechnungsdaten(Kontakt $kontakt, array $abweichend = []): array
 {
     return [
-        'kontakt_id' => $kontakt->id, 'rechnungsnummer' => 'RE-7', 'rechnungsdatum' => '2026-12-01',
+        'kontakt_id' => $kontakt->id, 'rechnungsnummer' => 'RE2026-007', 'rechnungsdatum' => '2026-12-01',
         'leistungsdatum_von' => '2026-11-01', 'leistungsdatum_bis' => '2026-11-30', 'faelligkeitsdatum' => '2026-12-15',
         'steuersatz' => 19, 'steuer_hinweis' => null, 'notizen' => null,
         'zeilen' => [
@@ -96,29 +96,39 @@ it('creates an invoice with lines, calculates the amounts and advances the numbe
     $this->postJson(route('ausgangsrechnungen.store'), rechnungsdaten($kontakt, ['brutto_betrag' => 1, 'status' => 'bezahlt']))->assertCreated();
 
     $this->assertDatabaseHas('ausgangsrechnungen', [
-        'company_id' => $company->id, 'kontakt_id' => $kontakt->id, 'rechnungsnummer' => 'RE-7',
+        'company_id' => $company->id, 'kontakt_id' => $kontakt->id, 'rechnungsnummer' => 'RE2026-007',
         'netto_betrag' => 70, 'steuer_betrag' => 13.3, 'brutto_betrag' => 83.3, 'status' => 'entwurf',
     ]);
     $this->assertDatabaseCount('zeilen', 2);
     $this->assertDatabaseHas('zeilen', ['titel' => 'Beratung', 'beschreibung' => 'Vor Ort', 'menge' => 1.5, 'einzelpreis' => 33.33]);
-    $this->getJson(route('ausgangsrechnungen.vorgaben'))->assertOk()->assertJsonPath('rechnungsnummer', 'RE-8');
+    $this->getJson(route('ausgangsrechnungen.vorgaben', ['jahr' => 2026]))->assertOk()->assertJsonPath('rechnungsnummer', 'RE2026-008');
 });
 
-it('suggests the next free number and the company defaults', function () {
+it('suggests the next number of the year and the company defaults', function () {
     $company = Company::factory()->create(['zahlungsziel_tage' => 30, 'kleinunternehmer' => true]);
-    Ausgangsrechnung::factory()->create(['company_id' => $company->id, 'rechnungsnummer' => 'RE-1']);
-    Ausgangsrechnung::factory()->create(['rechnungsnummer' => 'RE-2']);
+    Ausgangsrechnung::factory()->create(['company_id' => $company->id, 'rechnungsnummer' => 'RE2026-001']);
+    Ausgangsrechnung::factory()->create(['rechnungsnummer' => 'RE2026-002']);
     Sanctum::actingAs(User::factory()->create(['company_id' => $company->id]));
+    $nummer = fn (array $query = []) => $this->getJson(route('ausgangsrechnungen.vorgaben', $query))->assertOk()->json('rechnungsnummer');
 
+    $this->travelTo('2026-12-31 12:00');
     $this->getJson(route('ausgangsrechnungen.vorgaben'))
         ->assertOk()
-        ->assertExactJson(['rechnungsnummer' => 'RE-2', 'zahlungsziel_tage' => 30, 'kleinunternehmer' => true]);
+        ->assertExactJson(['rechnungsnummer' => 'RE2026-002', 'zahlungsziel_tage' => 30, 'kleinunternehmer' => true]);
+    $this->travelTo('2027-01-01 12:00');
+    expect($nummer())->toBe('RE2027-001')
+        ->and($nummer(['jahr' => 2026]))->toBe('RE2026-002');
+
+    foreach (['RE2026-999', 'RE2026-1000'] as $vorhanden) {
+        Ausgangsrechnung::factory()->create(['company_id' => $company->id, 'rechnungsnummer' => $vorhanden]);
+    }
+    expect($nummer(['jahr' => 2026]))->toBe('RE2026-1001');
 });
 
 it('rejects invalid invoices', function (array $abweichend, string $feld) {
     $company = Company::factory()->create();
     $kontakt = Kontakt::factory()->for($company)->create();
-    Ausgangsrechnung::factory()->create(['company_id' => $company->id, 'rechnungsnummer' => 'RE-1']);
+    Ausgangsrechnung::factory()->create(['company_id' => $company->id, 'rechnungsnummer' => 'RE2026-001']);
     Sanctum::actingAs(User::factory()->create(['company_id' => $company->id]));
 
     $this->postJson(route('ausgangsrechnungen.store'), rechnungsdaten($kontakt, $abweichend))
@@ -126,7 +136,9 @@ it('rejects invalid invoices', function (array $abweichend, string $feld) {
         ->assertJsonValidationErrors($feld);
     $this->assertDatabaseCount('ausgangsrechnungen', 1);
 })->with([
-    'taken number' => [['rechnungsnummer' => 'RE-1'], 'rechnungsnummer'],
+    'number in another format' => [['rechnungsnummer' => 'RE-2026-007'], 'rechnungsnummer'],
+    'number of another year' => [['rechnungsnummer' => 'RE2025-007'], 'rechnungsnummer'],
+    'taken number' => [['rechnungsnummer' => 'RE2026-001'], 'rechnungsnummer'],
     'due before invoice date' => [['faelligkeitsdatum' => '2026-11-30'], 'faelligkeitsdatum'],
     'service ends before it starts' => [['leistungsdatum_bis' => '2026-10-31'], 'leistungsdatum_bis'],
     'no tax without a reason' => [['steuersatz' => 0], 'steuer_hinweis'],
@@ -135,15 +147,29 @@ it('rejects invalid invoices', function (array $abweichend, string $feld) {
     'total too high' => [['zeilen' => [['titel' => 'A', 'menge' => 999999, 'typ' => 'anzahl', 'einzelpreis' => 99999999]]], 'zeilen'],
 ]);
 
-it('rejects contacts that are foreign, deleted or only suppliers', function () {
+it('rejects contacts that are foreign or deleted', function () {
     $company = Company::factory()->create();
     $geloescht = Kontakt::factory()->for($company)->create();
     $geloescht->delete();
     Sanctum::actingAs(User::factory()->create(['company_id' => $company->id]));
 
-    foreach ([Kontakt::factory()->create(), $geloescht, Kontakt::factory()->for($company)->create(['typ' => 'lieferant'])] as $kontakt) {
+    foreach ([Kontakt::factory()->create(), $geloescht] as $kontakt) {
         $this->postJson(route('ausgangsrechnungen.store'), rechnungsdaten($kontakt))->assertJsonValidationErrors('kontakt_id');
     }
+});
+
+it('turns a supplier into a customer as well when an invoice is saved', function () {
+    $company = Company::factory()->create();
+    [$lieferant, $kunde] = [Kontakt::factory()->for($company)->create(['typ' => 'lieferant']), Kontakt::factory()->for($company)->create(['typ' => 'kunde'])];
+    Sanctum::actingAs(User::factory()->create(['company_id' => $company->id]));
+
+    $this->postJson(route('ausgangsrechnungen.store'), rechnungsdaten($lieferant, ['zeilen' => []]))->assertUnprocessable();
+    expect($lieferant->refresh()->typ)->toBe('lieferant');
+
+    $this->postJson(route('ausgangsrechnungen.store'), rechnungsdaten($lieferant))->assertCreated();
+    $this->postJson(route('ausgangsrechnungen.store'), rechnungsdaten($kunde, ['rechnungsnummer' => 'RE2026-008']))->assertCreated();
+    expect($lieferant->refresh()->typ)->toBe('beides')
+        ->and($kunde->refresh()->typ)->toBe('kunde');
 });
 
 it('requires a login to create an invoice', function () {
