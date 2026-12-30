@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\KontaktController;
+use App\Http\Controllers\RechnungController;
 use App\Http\Resources\UserResource;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -17,4 +18,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/kontakte', [KontaktController::class, 'index'])->name('kontakte.index');
     Route::get('/kontakte/naechste-nummer', [KontaktController::class, 'naechsteNummer'])->name('kontakte.naechste-nummer');
     Route::post('/kontakte', [KontaktController::class, 'store'])->name('kontakte.store');
+    Route::get('/ausgangsrechnungen', [RechnungController::class, 'ausgang'])->name('ausgangsrechnungen.index');
+    Route::get('/ausgangsrechnungen/vorgaben', [RechnungController::class, 'vorgaben'])->name('ausgangsrechnungen.vorgaben');
+    Route::post('/ausgangsrechnungen', [RechnungController::class, 'store'])->name('ausgangsrechnungen.store');
+    Route::get('/eingangsrechnungen', [RechnungController::class, 'eingang'])->name('eingangsrechnungen.index');
 });
